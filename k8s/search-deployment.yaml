@@ -1,0 +1,26 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: search-deployment
+  namespace: book-catalog 
+  labels:
+    app: search-service
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: search-service
+  template:
+    metadata:
+      labels:
+        app: search-service
+    spec:
+      containers:
+        - name: search-service
+          image: shubhranshii/search-service:latest
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: CATALOG_SERVICE_URL
+              value: "http://catalog-service:8000"
+          ports:
+            - containerPort: 8001

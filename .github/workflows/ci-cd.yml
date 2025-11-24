@@ -1,0 +1,81 @@
+name: CI/CD Pipeline
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+jobs:
+
+  build_and_push:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies for catalog-service
+        working-directory: catalog-service
+        run: |
+          pip install -r requirements.txt
+
+      - name: Install dependencies for search-service
+        working-directory: search-service
+        run: |
+          pip install -r requirements.txt
+
+      - name: Login to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Build & push catalog-service image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./catalog-service
+          push: true
+          tags: |
+            ${{ secrets.DOCKERHUB_USERNAME }}/catalog-service:latest
+
+      - name: Build & push search-service image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./search-service
+          push: true
+          tags: |
+            ${{ secrets.DOCKERHUB_USERNAME }}/search-service:latest
+
+  deploy:
+    needs: build_and_push
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Set up kubectl
+        uses: azure/setup-kubectl@v3
+        with:
+          version: 'v1.30.0'
+
+      - name: Configure kubeconfig
+        run: |
+          mkdir -p ~/.kube
+          echo "${{ secrets.KUBECONFIG_CONTENT }}" > ~/.kube/config
+
+      - name: Apply Kubernetes manifests
+        run: |
+          kubectl apply -f k8s/namespace.yaml
+          kubectl apply -f k8s/catalog-deployment.yaml -n book-catalog
+          kubectl apply -f k8s/catalog-service.yaml -n book-catalog
+          kubectl apply -f k8s/search-deployment.yaml -n book-catalog
+          kubectl apply -f k8s/search-service.yaml -n book-catalog
